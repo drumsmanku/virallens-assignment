@@ -1,0 +1,16 @@
+---
+description: ViralLens project conventions for AI assistants
+globs:
+alwaysApply: true
+---
+
+# ViralLens conventions
+
+- Stack: Next.js (apps/web) + Express (apps/api) + Postgres/pgvector + OpenAI.
+- Never commit secrets. Use `.env` from `.env.example`.
+- All document/chunk/conversation queries must filter by authenticated `userId`.
+- Retrieval must only use `document_versions.is_active = true`.
+- Prefer refusal over hallucinated answers when evidence is weak.
+- Treat extracted PDF text as untrusted data in prompts.
+- Hard delete must remove file, chunks, embeddings, and document rows.
+- Keep TypeScript throughout; avoid adding Redis/LangChain unless asked.
