@@ -1,0 +1,191 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector"), citext]
+}
+
+enum DocumentStatus {
+  processing
+  ready
+  failed
+  deleting
+}
+
+enum VersionStatus {
+  pending
+  processing
+  ready
+  failed
+  superseded
+  deleted
+}
+
+enum ChunkContentType {
+  text
+  table
+}
+
+enum MessageRole {
+  user
+  assistant
+  system
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.Citext
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  documents     Document[]
+  conversations Conversation[]
+
+  @@map("users")
+}
+
+model Document {
+  id              String         @id @default(uuid()) @db.Uuid
+  userId          String         @map("user_id") @db.Uuid
+  title           String
+  activeVersionId String?        @unique @map("active_version_id") @db.Uuid
+  status          DocumentStatus @default(processing)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions            DocumentVersion[]
+  activeVersion       DocumentVersion?       @relation("ActiveVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  conversationDocs    ConversationDocument[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id               String        @id @default(uuid()) @db.Uuid
+  documentId       String        @map("document_id") @db.Uuid
+  userId           String        @map("user_id") @db.Uuid
+  versionNumber    Int           @map("version_number")
+  isActive         Boolean       @default(false) @map("is_active")
+  originalFilename String        @map("original_filename")
+  storageKey       String        @map("storage_key")
+  checksumSha256   String        @map("checksum_sha256")
+  mimeType         String        @map("mime_type")
+  byteSize         Int           @map("byte_size")
+  pageCount        Int?          @map("page_count")
+  status           VersionStatus @default(pending)
+  errorMessage     String?       @map("error_message")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  activeFor Document?      @relation("ActiveVersion")
+  chunks   DocumentChunk[]
+
+  @@unique([documentId, versionNumber])
+  @@index([userId, isActive])
+  @@index([documentId, isActive])
+  @@map("document_versions")
+}
+
+model DocumentChunk {
+  id          String           @id @default(uuid()) @db.Uuid
+  versionId   String           @map("version_id") @db.Uuid
+  documentId  String           @map("document_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  chunkIndex  Int              @map("chunk_index")
+  content     String
+  tokenCount  Int              @map("token_count")
+  pageStart   Int              @map("page_start")
+  pageEnd     Int              @map("page_end")
+  heading     String?
+  contentType ChunkContentType @default(text) @map("content_type")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  version    DocumentVersion   @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  embedding  ChunkEmbedding?
+  citations  MessageCitation[]
+
+  @@unique([versionId, chunkIndex])
+  @@index([userId, versionId])
+  @@map("document_chunks")
+}
+
+model ChunkEmbedding {
+  chunkId   String                     @id @map("chunk_id") @db.Uuid
+  userId    String                     @map("user_id") @db.Uuid
+  versionId String                     @map("version_id") @db.Uuid
+  embedding Unsupported("vector(1536)")
+  createdAt DateTime                   @default(now()) @map("created_at")
+
+  chunk DocumentChunk @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+
+  @@index([userId, versionId])
+  @@map("chunk_embeddings")
+}
+
+model Conversation {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String   @default("New conversation")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  documents ConversationDocument[]
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model ConversationDocument {
+  conversationId String @map("conversation_id") @db.Uuid
+  documentId     String @map("document_id") @db.Uuid
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, documentId])
+  @@map("conversation_documents")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  userId         String      @map("user_id") @db.Uuid
+  role           MessageRole
+  content        String
+  refusal        Boolean     @default(false)
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  citations    MessageCitation[]
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model MessageCitation {
+  id           String  @id @default(uuid()) @db.Uuid
+  messageId    String  @map("message_id") @db.Uuid
+  chunkId      String? @map("chunk_id") @db.Uuid
+  documentId   String  @map("document_id") @db.Uuid
+  versionId    String  @map("version_id") @db.Uuid
+  documentTitle String @map("document_title")
+  pageStart    Int     @map("page_start")
+  pageEnd      Int     @map("page_end")
+  snippet      String
+  score        Float
+
+  message Message        @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  chunk   DocumentChunk? @relation(fields: [chunkId], references: [id], onDelete: SetNull)
+
+  @@index([messageId])
+  @@map("message_citations")
+}
