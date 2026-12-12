@@ -1,0 +1,20 @@
+{
+  "name": "virallens",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@virallens/api",
+    "dev:web": "npm run dev --workspace=@virallens/web",
+    "build": "npm run build --workspace=@virallens/api && npm run build --workspace=@virallens/web",
+    "test": "npm run test --workspace=@virallens/api",
+    "db:migrate": "npm run db:migrate --workspace=@virallens/api",
+    "db:generate": "npm run db:generate --workspace=@virallens/api",
+    "db:migrate:dev": "npm run db:migrate:dev --workspace=@virallens/api"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

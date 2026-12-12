@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+data/uploads/**
+!data/uploads/.gitkeep
+*.log
+coverage/
+.DS_Store
+apps/api/prisma/migrations/**/migration_lock.toml.bak
+apps/api/scripts/debug-rag.ts
+apps/api/scripts/retry-failed.ts
+apps/api/scripts/fix-stuck.ts
